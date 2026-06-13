@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hamburg | Movies</title>
+    <style>
+        :root {
+            --bg-dark: #020611;
+            --card-bg: #0f172a;
+            --border-color: #334155;
+            --text-main: #ffffff;
+            --text-muted: #64748b;
+            --accent-blue: #1e6091;
+            --accent-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .header-container {
+            max-width: 1200px;
+            margin: 0 auto 30px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .top-row {
+            display: flex;
+            align-items: center;
+            position: relative;
+        }
+
+        .back-btn {
+            color: #38bdf8;
+            text-decoration: none;
+            font-size: 16px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .page-title {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 36px;
+            font-weight: 800;
+            color: #38bdf8;
+        }
+
+        .search-wrapper {
+            width: 100%;
+            max-width: 600px;
+            margin: 10px auto 0 auto;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 14px 20px;
+            font-size: 16px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-main);
+            outline: none;
+        }
+
+        .grid-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 20px;
+            padding-bottom: 40px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card img {
+            width: 100%;
+            aspect-ratio: 2/3;
+            object-fit: cover;
+        }
+
+        .card-info {
+            padding: 10px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(2, 6, 17, 0.9);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            width: 100%;
+            max-width: 800px;
+            padding: 24px;
+            position: relative;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 30px;
+            cursor: pointer;
+        }
+
+        .launch-btn {
+            background-color: var(--accent-blue);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        #embedContainer {
+            margin-top: 20px;
+            width: 100%;
+            aspect-ratio: 16/9;
+            background-color: #000;
+        }
+
+        #videoPlayer {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-container">
+        <div class="top-row">
+            <a href="index.html" class="back-btn">← Back</a>
+            <h1 class="page-title">movies</h1>
+        </div>
+
+        <div class="search-wrapper">
+            <input 
+                type="text" 
+                id="searchInput" 
+                class="search-input" 
+                placeholder="Search movies..." 
+                oninput="handleSearch()">
+        </div>
+    </div>
+
+    <div id="library" class="grid-container"></div>
+
+    <div id="serverModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal('serverModal')">&times;</span>
+            <h2 id="mediaTitle">Movie Title</h2>
+            <div style="margin: 20px 0;">
+                <button class="launch-btn" onclick="handleLaunch()">Play Media</button>
+            </div>
+            <div id="embedContainer" style="display: none;">
+                <iframe id="videoPlayer" src="" allowfullscreen></iframe>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const myManualMovies = [];
+        const API_KEY = 'f1e91ad0cfd485271785971f8117ec74';
+        const BASE_URL = 'https://api.themoviedb.org/3';
+        const POSTER_URL = 'https://image.tmdb.org/t/p/w500';
+
+        let currentPage = 1;
+        let isSearching = false;
+        let currentItem = {};
+
+        async function fetchNextBatch() {
+            if (isSearching) return;
+            // The try/catch here protects the page from turning white if the API crashes
+            try {
+                const res = await fetch(`${BASE_URL}/movie/now_playing?api_key=${API_KEY}&page=${currentPage}&region=US`);
+                if (!res.ok) throw new Error("API response error");
+                const data = await res.json();
+                if (data.results) {
+                    renderItems(data.results, false);
+                }
+            } catch(err) {
+                console.error("API Fetch halted safely:", err);
+                // Fallback indicator so you know the layout loaded fine
+                document.getElementById('library').innerHTML = "<p style='color: #64748b; text-align:center; width:100%; grid-column: 1/-1;'>API Connection error, but page loaded successfully.</p>";
+            }
+        }
+
+        function handleSearch() {
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            if (!query) {
+                isSearching = false;
+                document.getElementById('library').innerHTML = "";
+                currentPage = 1;
+                fetchNextBatch();
+                return;
+            }
+            clearTimeout(window.searchTimer);
+            window.searchTimer = setTimeout(async () => {
+                isSearching = true;
+                try {
+                    const res = await fetch(`${BASE_URL}/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+                    if (data.results) renderItems(data.results, true);
+                } catch(e) {
+                    console.error(e);
+                }
+            }, 500);
+        }
+
+        function renderItems(items, clear) {
+            const container = document.getElementById('library');
+            if (clear) container.innerHTML = "";
+            items.forEach(item => {
+                if (!item.poster_path) return;
+                const title = item.title || item.name;
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <img src="${POSTER_URL}${item.poster_path}" alt="${title}">
+                    <div class="card-info">
+                        <div style="font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${title}</div>
+                    </div>
+                `;
+                card.onclick = () => openServerModal(item);
+                container.appendChild(card);
+            });
+        }
+
+        function openServerModal(item) {
+            currentItem = item;
+            document.getElementById('embedContainer').style.display = 'none';
+            document.getElementById('videoPlayer').src = '';
+            document.getElementById('mediaTitle').innerText = item.title || item.name;
+            openModal('serverModal');
+        }
+
+        function handleLaunch() {
+            const id = currentItem.id;
+            const playerFrame = document.getElementById('videoPlayer');
+            playerFrame.src = `https://www.2embed.cc/embed/${id}`;
+            document.getElementById('embedContainer').style.display = 'block';
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add('active');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+            document.getElementById('videoPlayer').src = '';
+        }
+
+        window.onload = () => {
+            fetchNextBatch();
+        };
+    </script>
+</body>
+</html>
